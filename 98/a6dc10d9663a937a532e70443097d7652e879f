@@ -1,0 +1,75 @@
+src/i18n/I18nProvider.tsx
+  s_138d4fea01b13c::t_29b147c595fba7 11,13,20,27-33,65,67,73,80-86
+src/api/rates.ts
+  s_138d4fea01b13c::t_29b147c595fba7 101,105-106
+tests/app.test.tsx
+  s_138d4fea01b13c::t_dde7d2fec8783e 177-178
+  s_138d4fea01b13c::t_29b147c595fba7 116,120,200-201
+e2e/converter.spec.ts
+  s_138d4fea01b13c::t_a22a3ead24ea83 41,147,149
+  s_138d4fea01b13c::t_29b147c595fba7 44-47,52-61,64,67-72,74-82,85-98,106-109,131,196,200-203
+  s_138d4fea01b13c::t_d407da2ae73ded 137-146,148,150-184,187-188,204
+  s_138d4fea01b13c::t_0437eec0ea6f26 185-186,189-195,197-199
+tests/settings.test.ts
+  s_138d4fea01b13c::t_29b147c595fba7 46
+tests/components.test.tsx
+  s_138d4fea01b13c::t_dde7d2fec8783e 103,112-113
+  s_138d4fea01b13c::t_29b147c595fba7 69-71,75,89,91,94-96,99,102,104-111,177
+e2e/visual.spec.ts
+  s_138d4fea01b13c::t_29b147c595fba7 38-41
+src/components/CurrencyManager.tsx
+  s_138d4fea01b13c::t_29b147c595fba7 29-84,96,100-112,121-122,124-125,128-129,142-148,158-162,167-196,200-207,209-213
+  s_138d4fea01b13c::t_6495c389f74c9e 20,149-157,163-166
+  s_138d4fea01b13c::t_591470a70ba46b 1,25,99,113,208
+src/components/ConverterHero.tsx
+  s_138d4fea01b13c::t_6495c389f74c9e 139-142,144-146
+  s_138d4fea01b13c::t_a22a3ead24ea83 58,143,151-152
+  s_138d4fea01b13c::t_29b147c595fba7 1,6,27-28,30-33,38-40,42,44-45,47-55,57,59-61,64-101,103-138,147-150,153-161
+  s_138d4fea01b13c::t_7de950d6f66d2b 43
+playwright.config.ts
+  s_138d4fea01b13c::t_29b147c595fba7 5-10
+src/domain/currency.ts
+  s_138d4fea01b13c::t_29b147c595fba7 76,79,82-91,141-149
+src/App.tsx
+  s_138d4fea01b13c::t_29b147c595fba7 15,40,101,131-138,140-142,144-153,178,180,182-184,186-188,190-191,197-206,220,225,231-236,240-241,243-247,249-253,255-256,258-283,286-292
+  s_138d4fea01b13c::t_dde7d2fec8783e 139,143
+  s_138d4fea01b13c::t_e259e7f77c4f7f 230,237-239
+e2e/accessibility.spec.ts
+  s_138d4fea01b13c::t_29b147c595fba7 67,79-90
+  s_138d4fea01b13c::t_a22a3ead24ea83 72
+src/components/CurrencyAvatar.tsx
+  s_138d4fea01b13c::t_1e52a44daa40f2 1,16,45-62
+  s_138d4fea01b13c::t_dde7d2fec8783e 17-31,34,38-42
+src/components/ResultsList.tsx
+  s_138d4fea01b13c::t_524b0cf9bbaef5 62,75,128
+  s_138d4fea01b13c::t_26c7386933d448 74,76,87-88,149-162
+  s_138d4fea01b13c::t_dde7d2fec8783e 12,28,81-84,86,91-95,98,100,102-104,106,108-114,116-117
+  s_138d4fea01b13c::t_29b147c595fba7 5,15,23-26,35-38,40-42,44,47,49,51,53,56,60-61,73,77,80,115,118-125,127,129,132-148,163-164,166-169,171-175,177,187,189,193-194,228
+  s_138d4fea01b13c::t_68a4949485d1ad 64
+  s_138d4fea01b13c::t_c8b289b3c08924 27
+  s_138d4fea01b13c::t_6495c389f74c9e 18,58-59,202-218,220-223,226-227,229
+  s_138d4fea01b13c::t_90787c7cae8b4e 65
+  s_138d4fea01b13c::t_8a381fca65b9e9 3,14,33,63,66-71,178-183,185-186,195-196,199-201,224-225,230-252
+src/store/settings.ts
+  s_138d4fea01b13c::t_29b147c595fba7 8-13,72-76,92-98,115-116,152-158,164,167,173-179,220
+src/components/CurrencySorting.tsx
+  s_138d4fea01b13c::t_6495c389f74c9e 1-125
+src/store/useCurrencyRemoval.ts
+  s_138d4fea01b13c::t_31aeb4784cc382 1-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "98a6dc10d9663a937a532e70443097d7652e879f",
+  "prompts": {},
+  "sessions": {
+    "s_138d4fea01b13c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26927-94b3-7cb2-9fde-06673bf49b14",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Брагин Ярослав <bragin.yaroslav@zoloto585.ru>"
+    }
+  }
+}
