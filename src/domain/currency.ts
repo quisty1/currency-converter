@@ -73,13 +73,22 @@ export const assetCode = (id: string, payload?: RatesPayload | null) =>
       CRYPTO_SEED_SYMBOLS[id.replace('crypto:', '')] ||
       id.replace('crypto:', '');
 
-export function parseAmount(
+export function normalizeAmount(
   value: string,
   locale: Locale = 'ru',
-): number | null {
+): string | null {
   // Spaces (including non-breaking ones) are accepted as digit grouping.
   // A locale's own separator wins for ambiguous values such as `1,000`.
-  const compact = value.trim().replace(/[\s\u00a0\u202f]/g, '');
+  let compact = value.trim().replace(/\s/g, '');
+  // A trailing decimal separator is valid while the user is typing.
+  const trailing = compact.slice(-1);
+  if (trailing === ',' || trailing === '.') {
+    const integer = compact.slice(0, -1);
+    const grouping = trailing === ',' ? '.' : ',';
+    if (/^\d+$/.test(integer) || validGroupedInteger(integer, grouping)) {
+      compact = integer.replaceAll(grouping, '');
+    }
+  }
   if (!compact || !/^(?:\d+(?:[.,]\d+)*|[.,]\d+)$/.test(compact)) {
     return null;
   }
@@ -129,7 +138,15 @@ export function parseAmount(
   }
 
   const result = Number(normalized);
-  return Number.isFinite(result) && result >= 0 ? result : null;
+  return Number.isFinite(result) && result >= 0 ? normalized : null;
+}
+
+export function parseAmount(
+  value: string,
+  locale: Locale = 'ru',
+): number | null {
+  const normalized = normalizeAmount(value, locale);
+  return normalized === null ? null : Number(normalized);
 }
 
 function validGroupedInteger(value: string, separator: string) {

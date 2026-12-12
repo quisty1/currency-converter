@@ -43,7 +43,7 @@ describe('URL settings normalization', () => {
     const result = settingsFromUrl(current);
     expect(result.amount).toBe('100');
     expect(result.base).toBe('fiat:USD');
-    expect(result.targets).toEqual(current.targets);
+    expect(result.targets).toEqual([]);
     expect(urlHasInvalidSettings()).toBe(true);
   });
 

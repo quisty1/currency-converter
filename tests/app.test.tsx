@@ -113,11 +113,11 @@ describe('App rate states and controls', () => {
     expect(calls).toBeGreaterThanOrEqual(2);
   });
 
-  it('swaps the base with the first result without losing other targets', async () => {
+  it('uses a result as the base without losing other targets', async () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByText('9,000 RUB');
-    await user.click(screen.getByRole('button', { name: 'Swap currencies' }));
+    await user.click(screen.getByRole('button', { name: 'Convert from RUB' }));
     expect(useSettings.getState().base).toBe('fiat:RUB');
     expect(useSettings.getState().targets).toEqual([
       'fiat:USD',
@@ -174,6 +174,8 @@ describe('App rate states and controls', () => {
         { timeout: 7000 },
       ),
     ).toBeVisible();
+    expect(screen.queryByText(/Using rate from/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Last checked:/)).toHaveTextContent('Crypto:');
   }, 10000);
 
   it('shows a total failure when no cache exists', async () => {
@@ -195,5 +197,7 @@ describe('App rate states and controls', () => {
         { timeout: 7000 },
       ),
     ).toBeVisible();
+    expect(screen.queryByText('Updating rates…')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
   }, 10000);
 });

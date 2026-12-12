@@ -1,17 +1,15 @@
+import { useRef } from 'react';
 import {
   Autocomplete,
   Box,
-  Button,
   Card,
-  CardContent,
+  createFilterOptions,
   IconButton,
   InputAdornment,
-  Stack,
   TextField,
   Typography,
 } from '@mui/material';
 import CloseRounded from '@mui/icons-material/CloseRounded';
-import SwapVertRounded from '@mui/icons-material/SwapVertRounded';
 import { CurrencyAvatar } from './CurrencyAvatar';
 import { currencyName, useI18n } from '../i18n/I18nProvider';
 import { assetCode, parseAmount } from '../domain/currency';
@@ -21,174 +19,146 @@ import { useSettings } from '../store/settings';
 export function ConverterHero({
   payload,
   codes,
-  onSwap,
 }: {
   payload?: RatesPayload;
   codes: string[];
-  onSwap: () => void;
 }) {
   const { locale, t } = useI18n();
-  const { amount, base, targets, setAmount, setBase } = useSettings();
+  const { amount, base, setAmount, setBase } = useSettings();
+  const input = useRef<HTMLInputElement>(null);
   const invalid = amount.trim() !== '' && parseAmount(amount, locale) == null;
-  const canSwap = targets.some((code) => code !== base);
+  const filter = createFilterOptions<string>({
+    stringify: (code) =>
+      assetCode(code, payload) + ' ' + currencyName(locale, code, payload),
+  });
   return (
     <Card
       id="converter"
       elevation={0}
-      sx={{
-        overflow: 'visible',
-        color: 'common.white',
+      sx={(theme) => ({
+        p: { xs: 2, sm: 3 },
+        color: 'white',
         background:
-          'linear-gradient(135deg, #2446b8 0%, #3159d9 50%, #167f91 135%)',
-        boxShadow: '0 24px 64px rgba(32,60,150,.22)',
-      }}
+          theme.palette.mode === 'dark'
+            ? '#2e54ca'
+            : 'linear-gradient(105deg, #294bc1, #246590)',
+      })}
     >
-      <CardContent
+      <Typography
+        component="label"
+        htmlFor="source-amount"
+        variant="body2"
+        fontWeight={600}
+      >
+        {t('amount')}
+      </Typography>
+      <Box
         sx={{
-          p: { xs: 2.5, sm: 4, md: 5 },
-          '&:last-child': { pb: { xs: 2.5, sm: 4, md: 5 } },
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr) clamp(128px, 35%, 180px)',
+          gap: { xs: 1, sm: 2 },
+          alignItems: 'start',
+          mt: 1,
         }}
       >
-        <Typography
-          variant="overline"
-          sx={{ opacity: 0.76, letterSpacing: '.14em', fontWeight: 800 }}
-        >
-          {t('amount')}
-        </Typography>
-        <Stack
-          direction={{ xs: 'column', md: 'row' }}
-          gap={{ xs: 3, md: 4 }}
-          mt={0.5}
-        >
-          <TextField
-            fullWidth
-            value={amount}
-            onChange={(event) => setAmount(event.target.value)}
-            error={invalid}
-            helperText={invalid ? t('invalidAmount') : ' '}
-            placeholder="0"
-            inputProps={{ inputMode: 'decimal', 'aria-label': t('amount') }}
-            InputProps={{
-              endAdornment: amount ? (
-                <InputAdornment position="end">
-                  <IconButton
-                    onClick={() => setAmount('')}
-                    aria-label={t('clear')}
-                  >
-                    <CloseRounded />
-                  </IconButton>
-                </InputAdornment>
-              ) : undefined,
-            }}
-            sx={{
-              flex: { md: 1.25 },
-              '& .MuiOutlinedInput-root': {
-                bgcolor: 'rgba(255,255,255,.10)',
-                color: 'white',
-                fontSize: { xs: '2.6rem', sm: '3.7rem' },
-                fontWeight: 750,
-                letterSpacing: '-.04em',
-                borderRadius: 3,
-                '& fieldset': { borderColor: 'rgba(255,255,255,.22)' },
-                '&:hover fieldset': { borderColor: 'rgba(255,255,255,.5)' },
-                '&.Mui-focused fieldset': { borderColor: 'white' },
+        <TextField
+          fullWidth
+          id="source-amount"
+          inputRef={input}
+          value={amount}
+          placeholder="0"
+          onChange={(event) => setAmount(event.target.value)}
+          error={invalid}
+          helperText={invalid && t('invalidAmount')}
+          inputProps={{ inputMode: 'decimal' }}
+          InputProps={{
+            endAdornment: amount && (
+              <InputAdornment position="end">
+                <IconButton
+                  aria-label={t('clear')}
+                  onClick={() => {
+                    setAmount('');
+                    input.current?.focus();
+                  }}
+                  sx={{ color: 'inherit', width: 44, height: 44 }}
+                >
+                  <CloseRounded fontSize="small" />
+                </IconButton>
+              </InputAdornment>
+            ),
+          }}
+          sx={{
+            '& .MuiOutlinedInput-root': {
+              color: 'white',
+              height: 56,
+              fontSize: { xs: 28, sm: 34 },
+              fontWeight: 700,
+              bgcolor: 'rgba(255,255,255,.09)',
+              borderRadius: '12px',
+              pr: 0.5,
+              '& fieldset': { borderColor: 'rgba(255,255,255,.5)' },
+              '&:hover fieldset, &.Mui-focused fieldset': {
+                borderColor: 'white',
               },
-              '& .MuiIconButton-root': { color: 'rgba(255,255,255,.8)' },
-              '& .MuiFormHelperText-root': {
-                color: invalid ? '#ffd3d3' : 'transparent',
-              },
-            }}
-          />
-          <Box sx={{ flex: 1, width: '100%' }}>
-            <Typography
-              variant="overline"
-              sx={{ opacity: 0.76, letterSpacing: '.14em', fontWeight: 800 }}
-            >
-              {t('from')}
-            </Typography>
-            <Stack direction="row" gap={1} mt={0.5}>
-              <Autocomplete
-                fullWidth
-                disableClearable
-                value={base}
-                options={codes}
-                onChange={(_, value) => setBase(value)}
-                getOptionLabel={(code) =>
-                  `${assetCode(code, payload)} — ${currencyName(locale, code, payload)}`
-                }
-                renderOption={(props, code) => {
-                  const { key, ...optionProps } = props;
-                  return (
-                    <Box
-                      component="li"
-                      key={key}
-                      {...optionProps}
-                      sx={{ gap: 1.5 }}
-                    >
-                      <CurrencyAvatar code={code} payload={payload} size={30} />
-                      <Box>
-                        <b>{assetCode(code, payload)}</b>
-                        <Typography
-                          variant="caption"
-                          display="block"
-                          color="text.secondary"
-                        >
-                          {currencyName(locale, code, payload)}
-                        </Typography>
-                      </Box>
-                    </Box>
-                  );
-                }}
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    inputProps={{
-                      ...params.inputProps,
-                      'aria-label': t('from'),
-                    }}
-                    InputProps={{
-                      ...params.InputProps,
-                      startAdornment: (
-                        <InputAdornment position="start">
-                          <CurrencyAvatar
-                            code={base}
-                            payload={payload}
-                            size={32}
-                          />
-                        </InputAdornment>
-                      ),
-                    }}
-                  />
-                )}
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    bgcolor: 'background.paper',
-                    color: 'text.primary',
-                    minHeight: 58,
-                    borderRadius: 3,
-                  },
-                }}
-              />
-              <Button
-                variant="contained"
-                color="inherit"
-                aria-label={t('swap')}
-                onClick={onSwap}
-                disabled={!codes.length || !canSwap}
-                sx={{
-                  minWidth: 58,
-                  px: 1,
-                  bgcolor: 'rgba(255,255,255,.16)',
-                  color: 'white',
-                  '&:hover': { bgcolor: 'rgba(255,255,255,.25)' },
-                }}
-              >
-                <SwapVertRounded />
-              </Button>
-            </Stack>
-          </Box>
-        </Stack>
-      </CardContent>
+            },
+            '& .MuiInputAdornment-root': { color: 'white', ml: 0 },
+            '& .MuiFormHelperText-root.Mui-error': { color: '#ffe1e1' },
+          }}
+        />
+        <Autocomplete
+          disableClearable
+          value={base}
+          options={codes}
+          onChange={(_, code) => setBase(code)}
+          getOptionKey={(code) => code}
+          getOptionLabel={(code) => assetCode(code, payload)}
+          filterOptions={filter}
+          slotProps={{
+            popper: {
+              placement: 'bottom-end',
+              sx: { minWidth: 'min(280px, 90vw)' },
+            },
+          }}
+          renderOption={(props, code) => {
+            const { key, ...rest } = props;
+            return (
+              <Box key={key} component="li" {...rest} sx={{ gap: 1.5 }}>
+                <CurrencyAvatar code={code} payload={payload} size={28} />
+                <Box>
+                  <b>{assetCode(code, payload)}</b>
+                  <Typography variant="caption" display="block">
+                    {currencyName(locale, code, payload)}
+                  </Typography>
+                </Box>
+              </Box>
+            );
+          }}
+          renderInput={(params) => (
+            <TextField
+              {...params}
+              InputProps={{
+                ...params.InputProps,
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <CurrencyAvatar code={base} payload={payload} size={24} />
+                  </InputAdornment>
+                ),
+              }}
+              inputProps={{ ...params.inputProps, 'aria-label': t('from') }}
+            />
+          )}
+          sx={{
+            '&.MuiAutocomplete-hasPopupIcon .MuiOutlinedInput-root': { pr: 4 },
+            '& .MuiAutocomplete-endAdornment': { right: 5 },
+            '& .MuiOutlinedInput-root': {
+              height: 56,
+              bgcolor: 'background.paper',
+              borderRadius: '12px',
+              fontWeight: 700,
+            },
+          }}
+        />
+      </Box>
     </Card>
   );
 }

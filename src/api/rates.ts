@@ -98,11 +98,12 @@ export async function fetchRates(
     fiatUpdatedAt:
       fiatResult.status === 'fulfilled'
         ? fiatResult.value.time_last_update_utc
-        : cached?.fiatUpdatedAt,
+        : cached?.fiatUpdatedAt || cached?.date,
     cryptoUpdatedAt:
       cryptoResult.status === 'fulfilled'
         ? new Date().toISOString()
-        : cached?.cryptoUpdatedAt,
+        : cached?.cryptoUpdatedAt ||
+          (cached && new Date(cached.fetchedAt).toISOString()),
     fiatStatus: fiatResult.status === 'fulfilled' ? 'success' : 'error',
     cryptoStatus: cryptoResult.status === 'fulfilled' ? 'success' : 'error',
     failedSources: [

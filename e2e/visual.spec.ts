@@ -35,6 +35,10 @@ test('converter visual baseline', async ({ page }) => {
   await page.route('https://flagcdn.com/**', (route) => route.abort());
   await page.goto('/?amount=100&from=USD&to=RUB,EUR,BTC&locale=en&theme=light');
   await expect(page.getByText('9,000 RUB')).toBeVisible();
+  // Use a metrically consistent font for the shared Windows/macOS references.
+  await page.addStyleTag({
+    content: 'body, body * { font-family: Arial, sans-serif !important; }',
+  });
   await expect(page).toHaveScreenshot('converter.png', {
     fullPage: true,
     animations: 'disabled',

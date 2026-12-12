@@ -1,18 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   Box,
   Button,
   Checkbox,
-  Chip,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   InputAdornment,
   List,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
   Stack,
   Tab,
   Tabs,
@@ -21,12 +17,70 @@ import {
   useMediaQuery,
   useTheme,
 } from '@mui/material';
+import { CurrencySortContext, SortableCurrencyRow } from './CurrencySorting';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import { assetCode, cryptoCodes, fiatCodes } from '../domain/currency';
 import type { RatesPayload } from '../domain/types';
 import { currencyName, useI18n } from '../i18n/I18nProvider';
+import { useCurrencyRemoval } from '../store/useCurrencyRemoval';
 import { useSettings } from '../store/settings';
 import { CurrencyAvatar } from './CurrencyAvatar';
+
+interface ChoiceProps {
+  code: string;
+  payload?: RatesPayload;
+  checked: boolean;
+  source?: boolean;
+  onChange: () => void;
+}
+function CurrencyChoice({
+  code,
+  payload,
+  checked,
+  source,
+  onChange,
+}: ChoiceProps) {
+  const { locale, t } = useI18n();
+  const symbol = assetCode(code, payload);
+  return (
+    <Box
+      component={source ? 'div' : 'label'}
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 1.25,
+        flex: 1,
+        minWidth: 0,
+        minHeight: 52,
+        px: 1,
+        cursor: source ? 'default' : 'pointer',
+        borderRadius: '8px',
+        '&:hover': { bgcolor: 'action.hover' },
+      }}
+    >
+      <CurrencyAvatar code={code} payload={payload} size={30} />
+      <Box sx={{ minWidth: 0, flex: 1 }}>
+        <Typography fontWeight={700}>{symbol}</Typography>
+        <Typography variant="caption" color="text.secondary">
+          {currencyName(locale, code, payload)}
+        </Typography>
+      </Box>
+      {source ? (
+        <Typography variant="caption" color="text.secondary">
+          {t('source')}
+        </Typography>
+      ) : (
+        <Checkbox
+          checked={checked}
+          onChange={onChange}
+          inputProps={{
+            'aria-label': t(checked ? 'remove' : 'add') + ' ' + symbol,
+          }}
+        />
+      )}
+    </Box>
+  );
+}
 
 export function CurrencyManager({
   open,
@@ -39,30 +93,24 @@ export function CurrencyManager({
 }) {
   const { locale, t } = useI18n();
   const { base, targets, setTargets } = useSettings();
-  const theme = useTheme();
-  const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
+  const fullScreen = useMediaQuery(useTheme().breakpoints.down('sm'));
   const [tab, setTab] = useState<'fiat' | 'crypto'>('fiat');
   const [search, setSearch] = useState('');
-  const codes = tab === 'fiat' ? fiatCodes(payload) : cryptoCodes(payload);
-  const filtered = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase(locale);
-    return codes.filter(
-      (code) =>
-        !query ||
-        assetCode(code, payload).toLowerCase().includes(query) ||
-        currencyName(locale, code, payload)
-          .toLocaleLowerCase(locale)
-          .includes(query),
-    );
-  }, [codes, locale, payload, search]);
-  const toggle = (code: string) => {
-    if (code === base) return;
-    setTargets(
-      targets.includes(code)
-        ? targets.filter((item) => item !== code)
-        : [...targets, code],
-    );
-  };
+  const { removed, remove, undo } = useCurrencyRemoval();
+  const selected = targets.filter((code) => code !== base);
+  const query = search.trim().toLocaleLowerCase(locale);
+  const matches = (code: string) =>
+    !query ||
+    (assetCode(code, payload) + ' ' + currencyName(locale, code, payload))
+      .toLocaleLowerCase(locale)
+      .includes(query);
+  const fiat = fiatCodes(payload),
+    crypto = cryptoCodes(payload);
+  const catalog = (
+    query ? [...fiat, ...crypto] : tab === 'fiat' ? fiat : crypto
+  ).filter((code) => !selected.includes(code) && matches(code));
+  const visible = selected.filter(matches);
+  const add = (code: string) => setTargets([...selected, code]);
   return (
     <Dialog
       open={open}
@@ -70,39 +118,15 @@ export function CurrencyManager({
       fullScreen={fullScreen}
       fullWidth
       maxWidth="sm"
-      scroll="paper"
-      PaperProps={{
-        sx: {
-          borderRadius: fullScreen ? 0 : 4,
-          minHeight: fullScreen ? '100%' : 620,
-          padding: fullScreen ? 0 : '10px',
-          boxSizing: 'border-box',
-        },
-      }}
+      aria-labelledby="currency-manager-title"
+      PaperProps={{ sx: { height: fullScreen ? '100%' : 'min(720px, 85dvh)' } }}
     >
-      <DialogTitle sx={{ pb: 1 }}>
-        <Typography
-          component="span"
-          variant="h5"
-          display="block"
-          fontWeight={800}
-        >
-          {t('manageTitle')}
-        </Typography>
-        <Typography
-          component="span"
-          variant="body2"
-          display="block"
-          color="text.secondary"
-          mt={0.5}
-        >
-          {t('manageHint')}
-        </Typography>
-      </DialogTitle>
-      <DialogContent sx={{ px: { xs: 2, sm: 3 }, minHeight: 0 }}>
+      <DialogTitle id="currency-manager-title">{t('manageTitle')}</DialogTitle>
+      <Box sx={{ px: { xs: 2, sm: 3 }, pb: 1 }}>
         <TextField
-          autoFocus
           fullWidth
+          size="small"
+          autoFocus={!fullScreen}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder={t('search')}
@@ -114,71 +138,79 @@ export function CurrencyManager({
               </InputAdornment>
             ),
           }}
-          sx={{ my: 2 }}
         />
-        <Tabs
-          value={tab}
-          onChange={(_, value) => {
-            const nextTab: unknown = value;
-            if (nextTab === 'fiat' || nextTab === 'crypto') {
-              setTab(nextTab);
-            }
-          }}
-          variant="fullWidth"
-          sx={{ borderBottom: 1, borderColor: 'divider', mb: 1 }}
-        >
-          <Tab value="fiat" label={t('fiat')} />
-          <Tab value="crypto" label={t('crypto')} />
-        </Tabs>
-        <Stack direction="row" gap={1} alignItems="center" py={1}>
-          <Typography variant="overline" color="text.secondary">
-            {t('selected')}
+      </Box>
+      <DialogContent dividers sx={{ px: { xs: 2, sm: 3 }, py: 1 }}>
+        {visible.length > 0 && (
+          <>
+            <Typography component="h2" variant="subtitle2" sx={{ py: 1 }}>
+              {t('selected')} · {selected.length}
+            </Typography>
+            <CurrencySortContext items={visible}>
+              <List disablePadding>
+                {visible.map((code) => (
+                  <SortableCurrencyRow
+                    key={code}
+                    code={code}
+                    symbol={assetCode(code, payload)}
+                  >
+                    <CurrencyChoice
+                      code={code}
+                      payload={payload}
+                      checked
+                      onChange={() => remove(code)}
+                    />
+                  </SortableCurrencyRow>
+                ))}
+              </List>
+            </CurrencySortContext>
+          </>
+        )}
+        {!query && (
+          <Tabs
+            value={tab}
+            onChange={(_, value: 'fiat' | 'crypto') => setTab(value)}
+            variant="fullWidth"
+            aria-label={t('allCurrencies')}
+            sx={{ mt: 1, borderBottom: 1, borderColor: 'divider' }}
+          >
+            <Tab value="fiat" label={t('fiat')} />
+            <Tab value="crypto" label={t('crypto')} />
+          </Tabs>
+        )}
+        <List disablePadding>
+          {catalog.map((code) => (
+            <li key={code}>
+              <CurrencyChoice
+                code={code}
+                payload={payload}
+                source={code === base}
+                checked={false}
+                onChange={() => add(code)}
+              />
+            </li>
+          ))}
+        </List>
+        {!visible.length && !catalog.length && (
+          <Typography textAlign="center" color="text.secondary" py={3}>
+            {t('empty')}
           </Typography>
-          <Chip
-            size="small"
-            color="primary"
-            label={targets.filter((code) => code !== base).length}
-          />
-        </Stack>
-        {filtered.length ? (
-          <List disablePadding>
-            {filtered.map((code) => {
-              const checked = code === base || targets.includes(code);
-              return (
-                <ListItemButton
-                  key={code}
-                  onClick={() => toggle(code)}
-                  disabled={code === base}
-                  sx={{ borderRadius: 2.5, mb: 0.5 }}
-                >
-                  <ListItemIcon sx={{ minWidth: 48 }}>
-                    <CurrencyAvatar code={code} payload={payload} size={34} />
-                  </ListItemIcon>
-                  <ListItemText
-                    primary={<b>{assetCode(code, payload)}</b>}
-                    secondary={currencyName(locale, code, payload)}
-                  />
-                  <Checkbox
-                    edge="end"
-                    checked={checked}
-                    disabled={code === base}
-                    inputProps={{
-                      'aria-label': `${checked ? t('remove') : t('add')} ${assetCode(code, payload)}`,
-                    }}
-                  />
-                </ListItemButton>
-              );
-            })}
-          </List>
-        ) : (
-          <Box py={8} textAlign="center">
-            <Typography color="text.secondary">{t('empty')}</Typography>
-          </Box>
         )}
       </DialogContent>
-      <DialogActions
-        sx={{ p: 2.5, borderTop: 1, borderColor: 'divider', flexShrink: 0 }}
-      >
+      {removed && (
+        <Stack
+          direction="row"
+          alignItems="center"
+          justifyContent="space-between"
+          sx={{ px: 2, pt: 1 }}
+        >
+          <Typography role="status" variant="body2">
+            {t('removed', { code: assetCode(removed, payload) })}
+          </Typography>
+          <Button onClick={undo}>{t('undo')}</Button>
+        </Stack>
+      )}
+      <DialogActions sx={{ p: 2 }}>
         <Button onClick={onClose} variant="contained" size="large" fullWidth>
           {t('done')}
         </Button>

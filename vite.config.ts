@@ -51,16 +51,6 @@ export default defineConfig({
         navigateFallback: 'index.html',
         runtimeCaching: [
           {
-            // Prefer fresh rates while retaining cached data for offline use.
-            urlPattern: /^https:\/\/(open\.er-api\.com|api\.coingecko\.com)\//,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'fx-rates',
-              networkTimeoutSeconds: 8,
-              expiration: { maxAgeSeconds: 21600 },
-            },
-          },
-          {
             // Currency flags are immutable enough to cache for a month.
             urlPattern: /^https:\/\/flagcdn\.com\//,
             handler: 'CacheFirst',

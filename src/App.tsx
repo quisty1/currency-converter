@@ -12,7 +12,7 @@ import {
   Typography,
   useMediaQuery,
 } from '@mui/material';
-import AddRounded from '@mui/icons-material/AddRounded';
+import EditOutlined from '@mui/icons-material/EditOutlined';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import WifiRounded from '@mui/icons-material/WifiRounded';
 import CloudOffRounded from '@mui/icons-material/CloudOffRounded';
@@ -37,8 +37,7 @@ import { CurrencyManager } from './components/CurrencyManager';
 
 export function AppContent() {
   const { t, locale } = useI18n();
-  const { amount, base, targets, theme, setBase, setTargets, swapBaseWith } =
-    useSettings();
+  const { amount, base, targets, theme, setBase, setTargets } = useSettings();
   const [managerOpen, setManagerOpen] = useState(false);
   const [urlCorrected, setUrlCorrected] = useState(urlHasInvalidSettings);
   const query = useQuery({
@@ -99,9 +98,7 @@ export function AppContent() {
     params.set('amount', amount);
     params.set('from', urlAsset(base));
     const visible = targets.filter((code) => code !== base);
-    if (visible.length) {
-      params.set('to', visible.map(urlAsset).join(','));
-    }
+    params.set('to', visible.map(urlAsset).join(','));
     params.set('locale', locale);
     if (theme !== 'system') params.set('theme', theme);
     const next = `${location.pathname}?${params}`;
@@ -131,12 +128,29 @@ export function AppContent() {
       ?.setAttribute('content', description);
   }, [locale]);
 
-  const swap = () => {
-    const first = targets.find((code) => code !== base);
-    if (!first) return;
-    swapBaseWith(first);
-  };
-  const cached = Boolean(payload && query.isError);
+  const cached = Boolean(payload && (query.isError || query.isPaused));
+  const failed = !payload && (query.isError || query.isPaused);
+  const empty = targets.every((code) => code === base);
+  const lastCheck =
+    payload && formatDate(locale, new Date(payload.fetchedAt).toISOString());
+  const freshness =
+    payload && lastCheck
+      ? [
+          (payload.fiatUpdatedAt || payload.fiatStatus === 'success') &&
+            t('fiatUpdated', {
+              date: formatDate(locale, payload.fiatUpdatedAt || payload.date),
+            }),
+          (payload.cryptoUpdatedAt || payload.cryptoStatus === 'success') &&
+            t('cryptoUpdated', {
+              date: payload.cryptoUpdatedAt
+                ? formatDate(locale, payload.cryptoUpdatedAt)
+                : lastCheck,
+            }),
+          t('checkedAt', { date: lastCheck }),
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : '';
 
   return (
     <>
@@ -161,33 +175,35 @@ export function AppContent() {
       <Container maxWidth="md" sx={{ pb: 8 }}>
         <Header />
         <Box component="main">
-          <ConverterHero payload={payload} codes={codes} onSwap={swap} />
+          <ConverterHero payload={payload} codes={codes} />
           <Stack
-            direction={{ xs: 'column', sm: 'row' }}
+            direction="row"
             justifyContent="space-between"
-            alignItems={{ sm: 'center' }}
-            gap={1.5}
-            mt={4}
-            mb={2}
+            alignItems="center"
+            mt={2}
+            mb={1}
           >
-            <Box>
-              <Typography variant="h4" component="h1">
-                {t('results')}
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                {t('tagline')}
-              </Typography>
-            </Box>
+            <Typography component="h1" variant="h6" fontWeight={700}>
+              {t('results')}
+            </Typography>
             <Button
-              startIcon={<AddRounded />}
-              variant="outlined"
+              startIcon={<EditOutlined />}
+              sx={{ minHeight: 44 }}
               onClick={() => setManagerOpen(true)}
             >
               {t('editList')}
             </Button>
           </Stack>
-          {query.isError && !payload && (
-            <Alert severity="error" sx={{ mb: 2 }}>
+          {failed && (
+            <Alert
+              severity="error"
+              sx={{ mb: 2 }}
+              action={
+                <Button color="inherit" onClick={() => void query.refetch()}>
+                  {t('retry')}
+                </Button>
+              }
+            >
               {t('totalError')}
             </Alert>
           )}
@@ -201,68 +217,79 @@ export function AppContent() {
               {t('invalidUrl')}
             </Alert>
           )}
-          {payload?.fiatStatus === 'error' && (
+          {!cached && payload?.fiatStatus === 'error' && (
             <Alert severity="warning" sx={{ mb: 2 }}>
               {t('fiatUnavailable')}
             </Alert>
           )}
-          {payload?.cryptoStatus === 'error' && (
+          {!cached && payload?.cryptoStatus === 'error' && (
             <Alert severity="warning" sx={{ mb: 2 }}>
               {t('cryptoUnavailable')}
             </Alert>
           )}
-          <ResultsList payload={payload} loading={query.isPending} />
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            justifyContent="space-between"
-            alignItems={{ sm: 'center' }}
-            gap={1.5}
-            mt={2.5}
-          >
-            <Stack
-              direction="row"
-              gap={1}
-              alignItems="flex-start"
-              sx={{ minWidth: 0, maxWidth: '100%' }}
-            >
-              {cached ? (
-                <CloudOffRounded fontSize="small" />
-              ) : (
-                <WifiRounded fontSize="small" />
-              )}
-              <Typography
-                variant="body2"
-                color="text.secondary"
-                sx={{ overflowWrap: 'anywhere' }}
-              >
-                {query.isFetching
-                  ? t('loading')
-                  : payload
-                    ? `${payload.fiatStatus === 'success' ? t('fiatUpdated', { date: formatDate(locale, payload.fiatUpdatedAt || payload.date) }) : t('fiatUnavailable')} · ${payload.cryptoStatus === 'success' ? t('cryptoUpdated', { date: formatDate(locale, payload.cryptoUpdatedAt || new Date(payload.fetchedAt).toISOString()) }) : t('cryptoUnavailable')} · ${t('checkedAt', { date: formatDate(locale, new Date(payload.fetchedAt).toISOString()) })}`
-                    : t('loading')}
-              </Typography>
+          {empty && (
+            <Stack alignItems="center" gap={1} py={3}>
+              <Typography color="text.secondary">{t('noTargets')}</Typography>
+              <Button variant="outlined" onClick={() => setManagerOpen(true)}>
+                {t('choose')}
+              </Button>
             </Stack>
-            <Button
-              startIcon={
-                query.isFetching ? (
-                  <CircularProgress size={17} />
-                ) : (
-                  <RefreshRounded />
-                )
-              }
-              onClick={() => void query.refetch()}
-              disabled={query.isFetching}
+          )}
+          {!failed && (
+            <ResultsList payload={payload} loading={query.isPending} />
+          )}
+          {!failed && (
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              justifyContent="space-between"
+              alignItems={{ sm: 'center' }}
+              gap={1.5}
+              mt={2.5}
             >
-              {t('refresh')}
-            </Button>
-          </Stack>
+              <Stack
+                direction="row"
+                gap={1}
+                alignItems="flex-start"
+                sx={{ minWidth: 0, maxWidth: '100%' }}
+              >
+                {cached ? (
+                  <CloudOffRounded fontSize="small" />
+                ) : (
+                  <WifiRounded fontSize="small" />
+                )}
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  sx={{ overflowWrap: 'anywhere' }}
+                >
+                  {query.isFetching ? t('loading') : freshness}
+                </Typography>
+              </Stack>
+              <Button
+                startIcon={
+                  query.isFetching ? (
+                    <CircularProgress size={17} />
+                  ) : (
+                    <RefreshRounded />
+                  )
+                }
+                onClick={() => void query.refetch()}
+                sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+                disabled={query.isFetching}
+              >
+                {t('refresh')}
+              </Button>
+            </Stack>
+          )}
         </Box>
       </Container>
-      <CurrencyManager
-        open={managerOpen}
-        onClose={() => setManagerOpen(false)}
-        payload={payload}
-      />
+      {managerOpen && (
+        <CurrencyManager
+          open
+          onClose={() => setManagerOpen(false)}
+          payload={payload}
+        />
+      )}
     </>
   );
 }

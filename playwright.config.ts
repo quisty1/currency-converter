@@ -2,6 +2,12 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
+  expect: {
+    toHaveScreenshot: {
+      pathTemplate:
+        '{testDir}/{testFilePath}-snapshots/{arg}-{projectName}{ext}',
+    },
+  },
   fullyParallel: true,
   // Retry only in CI, where transient browser failures are more common.
   retries: process.env.CI ? 2 : 0,

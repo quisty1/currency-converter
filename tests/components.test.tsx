@@ -61,16 +61,18 @@ describe('converter UI', () => {
       <ConverterHero
         payload={payload}
         codes={['fiat:USD', 'fiat:EUR', 'fiat:RUB', 'crypto:bitcoin']}
-        onSwap={() => {}}
       />,
       { wrapper: Wrapper },
     );
     const input = screen.getByLabelText('Сумма');
     await user.clear(input);
-    await user.type(input, '12,5');
+    await user.type(input, '12,');
+    expect(input).toBeValid();
+    await user.type(input, '5');
     expect(useSettings.getState().amount).toBe('12,5');
     await user.click(screen.getByLabelText('Очистить'));
     expect(useSettings.getState().amount).toBe('');
+    expect(input).toHaveFocus();
   });
   it('filters and selects currencies in the manager', async () => {
     const user = userEvent.setup();
@@ -84,19 +86,31 @@ describe('converter UI', () => {
       'crypto:bitcoin',
     ]);
   });
-  it('removes a currency directly from the results list', async () => {
+  it('can undo removing a currency and restores its position', async () => {
     const user = userEvent.setup();
-    render(<ResultsList payload={payload} loading={false} />, {
+    render(<CurrencyManager open onClose={() => {}} payload={payload} />, {
       wrapper: Wrapper,
     });
-
-    await user.click(screen.getByRole('button', { name: 'Убрать EUR' }));
-
+    await user.click(screen.getByRole('checkbox', { name: 'Убрать EUR' }));
+    expect(useSettings.getState().targets).not.toContain('fiat:EUR');
+    await user.click(screen.getByRole('button', { name: 'Отменить' }));
     expect(useSettings.getState().targets).toEqual([
       'fiat:RUB',
+      'fiat:EUR',
       'crypto:bitcoin',
     ]);
-    expect(screen.queryByText('EUR', { exact: true })).not.toBeInTheDocument();
+  });
+  it('shows the unit rate without repeating freshness in each result', () => {
+    const partial: RatesPayload = {
+      ...payload,
+      cryptoStatus: 'error',
+      cryptoUpdatedAt: '2026-01-02T08:00:00Z',
+    };
+    render(<ResultsList payload={partial} loading={false} />, {
+      wrapper: Wrapper,
+    });
+    expect(screen.queryByText(/По курсу от/)).not.toBeInTheDocument();
+    expect(screen.getByText('1 USD = 0,00001 BTC')).toBeVisible();
   });
   it('copies exactly the localized card value and announces success', async () => {
     const user = userEvent.setup();
@@ -160,11 +174,7 @@ describe('converter UI', () => {
   });
   it('localizes Autocomplete service labels through the MUI locale', () => {
     render(
-      <ConverterHero
-        payload={payload}
-        codes={['fiat:USD', 'fiat:EUR']}
-        onSwap={() => {}}
-      />,
+      <ConverterHero payload={payload} codes={['fiat:USD', 'fiat:EUR']} />,
       { wrapper: Wrapper },
     );
     expect(screen.getByRole('button', { name: 'Открыть' })).toBeVisible();

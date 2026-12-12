@@ -5,7 +5,12 @@ import type {
   SettingsState,
   ThemeMode,
 } from '../domain/types';
-import { fiatId, migrateAsset, parseAmount } from '../domain/currency';
+import {
+  fiatId,
+  migrateAsset,
+  normalizeAmount,
+  parseAmount,
+} from '../domain/currency';
 
 const defaults: SettingsState = {
   theme: 'system',
@@ -64,9 +69,11 @@ export function readSettings(): SettingsState {
           : detectLocale(),
       base: migratedBase || defaults.base,
       amount: typeof saved.amount === 'string' ? saved.amount : defaults.amount,
-      targets: migratedTargets.length
-        ? [...new Set(migratedTargets)]
-        : defaults.targets,
+      targets:
+        migratedTargets.length ||
+        (Array.isArray(saved.targets) && !saved.targets.length)
+          ? [...new Set(migratedTargets)]
+          : defaults.targets,
     };
   } catch {
     return { ...defaults, locale: detectLocale() };
@@ -76,11 +83,17 @@ export function readSettings(): SettingsState {
 interface SettingsActions {
   setAmount: (amount: string) => void;
   setBase: (base: string) => void;
-  swapBaseWith: (target: string) => void;
   setTargets: (targets: string[]) => void;
   setTheme: (theme: ThemeMode) => void;
   setLocale: (locale: Locale) => void;
   hydrateFromUrl: () => void;
+}
+
+function amountForLocale(state: SettingsState, locale: Locale) {
+  if (state.locale === locale) return state.amount;
+  const normalized = normalizeAmount(state.amount, state.locale);
+  if (normalized == null) return state.amount;
+  return locale === 'ru' ? normalized.replace('.', ',') : normalized;
 }
 
 export const useSettings = create<SettingsState & SettingsActions>((set) => ({
@@ -97,23 +110,10 @@ export const useSettings = create<SettingsState & SettingsActions>((set) => ({
         ),
       ].filter((target) => target !== base),
     })),
-  swapBaseWith: (target) =>
-    set((state) => {
-      if (target === state.base || !state.targets.includes(target)) {
-        return state;
-      }
-      return {
-        base: target,
-        targets: [
-          ...new Set(
-            state.targets.map((item) => (item === target ? state.base : item)),
-          ),
-        ].filter((item) => item !== target),
-      };
-    }),
   setTargets: (targets) => set({ targets: [...new Set(targets)] }),
   setTheme: (theme) => set({ theme }),
-  setLocale: (locale) => set({ locale }),
+  setLocale: (locale) =>
+    set((state) => ({ locale, amount: amountForLocale(state, locale) })),
   hydrateFromUrl: () => set((state) => settingsFromUrl(state)),
 }));
 
@@ -149,31 +149,34 @@ export function settingsFromUrl(current: SettingsState): SettingsState {
       targets: hasUnresolvedTarget ? rawTargets : undefined,
     };
   }
-  const locale = params.get('locale');
+  const requestedLocale = params.get('locale');
+  const locale =
+    requestedLocale === 'en' || requestedLocale === 'ru'
+      ? requestedLocale
+      : requestedLocale === null
+        ? current.locale
+        : detectLocale();
   const theme = params.get('theme');
   const amount = params.get('amount');
   return {
     ...current,
     amount: params.has('amount')
-      ? amount &&
-        parseAmount(
-          amount,
-          locale === 'en' || locale === 'ru' ? locale : current.locale,
-        ) != null
+      ? amount && parseAmount(amount, locale) != null
         ? amount
         : defaults.amount
-      : current.amount,
+      : amountForLocale(current, locale),
     base: params.has('from')
       ? from
         ? migrateAsset(from) || defaults.base
         : defaults.base
       : current.base,
-    targets: to?.length ? [...new Set(to)] : current.targets,
-    locale: params.has('locale')
-      ? locale === 'ru' || locale === 'en'
-        ? locale
-        : detectLocale()
-      : current.locale,
+    targets:
+      params.get('to') === ''
+        ? []
+        : to?.length
+          ? [...new Set(to)]
+          : current.targets,
+    locale,
     theme:
       theme === 'light' || theme === 'dark' || theme === 'system'
         ? theme
@@ -214,6 +217,7 @@ export function urlHasInvalidSettings() {
   return (
     (params.has('from') && (!from || !migrateAsset(from))) ||
     (params.has('to') &&
+      params.get('to') !== '' &&
       (!toRaw.length ||
         migrated.length !== toRaw.length ||
         new Set(migrated).size !== migrated.length)) ||
