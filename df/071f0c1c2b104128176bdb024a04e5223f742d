@@ -1,0 +1,21 @@
+e2e/visual.spec.ts
+  s_47f8afbd20d6c3::t_85ed9cc6ec3e0b 38
+.github/workflows/deploy-pages.yml
+  s_47f8afbd20d6c3::t_9cc9707b2fa93e 22,25,43,56,66,69,77,80,89,102,120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "df071f0c1c2b104128176bdb024a04e5223f742d",
+  "prompts": {},
+  "sessions": {
+    "s_47f8afbd20d6c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26a6d-4ad9-77f1-977e-3d5b112d41ce",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Брагин Ярослав <bragin.yaroslav@zoloto585.ru>"
+    }
+  }
+}
