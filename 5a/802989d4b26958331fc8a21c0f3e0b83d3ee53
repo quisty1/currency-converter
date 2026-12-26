@@ -1,0 +1,62 @@
+tests/frankfurter.ts
+  s_80ce5933c99e42::t_726204cc37405f 1-4
+  s_80ce5933c99e42::t_4064fead489e6d 5-10
+e2e/accessibility.spec.ts
+  s_80ce5933c99e42::t_726204cc37405f 1,6
+  s_80ce5933c99e42::t_16a52d2fb8aa50 8,23,25
+src/App.tsx
+  s_80ce5933c99e42::t_726204cc37405f 45-46,61,63-67,110-114,119-123,125-128,130-140,142-145
+  s_80ce5933c99e42::t_df251bd2d2f98e 115-118,124,129,141
+tests/settings.test.ts
+  s_3a2536b045a334::t_ecf3790869a7fa 27-44,53,63
+src/domain/currency.ts
+  s_80ce5933c99e42::t_726204cc37405f 4,199
+src/api/rates.ts
+  s_80ce5933c99e42::t_d9b2e6c94a8de8 5-12,14-15,17-54,56-57,59-60,64-69,71,73-75,78-81,83,85-88,93-95,97-101,103,105,107,110,112-117,119
+  s_80ce5933c99e42::t_cb88ca29ac436a 13,58,61-63,70,77,89,96
+src/store/settings.ts
+  s_3a2536b045a334::t_b0619e19204c90 36-40
+  s_3a2536b045a334::t_ecf3790869a7fa 18,20
+  s_3a2536b045a334::t_52fca05489f25d 34,42,46-101,119,139-142,252-257,261-262
+e2e/converter.spec.ts
+  s_80ce5933c99e42::t_726204cc37405f 1,5-14,188-192
+  s_80ce5933c99e42::t_e4086595b2e8a5 193-229
+tests/app.test.tsx
+  s_80ce5933c99e42::t_726204cc37405f 18,73,76-77,106,108,110
+  s_80ce5933c99e42::t_1fdbb3d5a60efc 20,63,111,115,132
+src/domain/types.ts
+  s_80ce5933c99e42::t_726204cc37405f 17
+e2e/visual.spec.ts
+  s_80ce5933c99e42::t_726204cc37405f 1,6
+  s_80ce5933c99e42::t_1916d045be745b 8
+tests/components.test.tsx
+  s_80ce5933c99e42::t_726204cc37405f 107
+README.md
+  s_80ce5933c99e42::t_b9940e2bafc571 18,51,70-76
+tests/rates.integration.test.ts
+  s_80ce5933c99e42::t_408b3b23748520 1,4-6,9,18-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5a802989d4b26958331fc8a21c0f3e0b83d3ee53",
+  "prompts": {},
+  "sessions": {
+    "s_3a2536b045a334": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b266-d38f-7db0-a8ea-eb05eed32c5b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Брагин Ярослав <bragin.yaroslav@zoloto585.ru>"
+    },
+    "s_80ce5933c99e42": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b26d-4e06-7551-b511-86550f9aa40a",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Брагин Ярослав <bragin.yaroslav@zoloto585.ru>"
+    }
+  }
+}
