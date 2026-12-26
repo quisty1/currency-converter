@@ -14,8 +14,7 @@ export interface RatesPayload {
   base: string;
   date: string;
   fetchedAt: number;
-  fiatUpdatedAt?: string;
-  cryptoUpdatedAt?: string;
+  dates?: Record<string, string>;
   fiatStatus: SourceStatus;
   cryptoStatus: SourceStatus;
   failedSources: Array<'fiat' | 'crypto'>;

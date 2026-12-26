@@ -15,9 +15,9 @@ import {
 const defaults: SettingsState = {
   theme: 'system',
   locale: 'ru',
-  base: fiatId('USD'),
+  base: fiatId('GEL'),
   amount: '100',
-  targets: [fiatId('RUB'), fiatId('EUR'), 'crypto:bitcoin', 'crypto:ethereum'],
+  targets: ['USD', 'RUB', 'PLN', 'INR', 'TRY', 'PHP', 'EUR'].map(fiatId),
 };
 
 let pendingLegacyUrl: { from?: string; targets?: string[] } | undefined;
@@ -31,53 +31,72 @@ export function detectLocale(): Locale {
     : 'en';
 }
 
-export function readSettings(): SettingsState {
+function savedSettings(): Partial<SettingsState> {
   try {
-    const saved = JSON.parse(
-      localStorage.getItem('fx-multi-state') || '{}',
-    ) as Partial<SettingsState>;
-    const savedBase = typeof saved.base === 'string' ? saved.base : undefined;
-    const savedTargets = Array.isArray(saved.targets)
-      ? saved.targets.filter(
-          (value): value is string => typeof value === 'string',
-        )
-      : [];
-    const migratedBase = savedBase ? migrateAsset(savedBase) : null;
-    const migratedTargets = savedTargets
-      .map((value) => migrateAsset(value))
-      .filter((value): value is string => Boolean(value));
-    if (
-      (savedBase && !migratedBase) ||
-      savedTargets.some((value) => !migrateAsset(value))
-    ) {
-      pendingLegacyStorage = {
-        from: savedBase && !migratedBase ? savedBase : undefined,
-        targets: savedTargets.length ? savedTargets : undefined,
-      };
-    }
-    return {
-      // Validate persisted values independently so one bad field cannot reset all settings.
-      theme:
-        saved.theme === 'light' ||
-        saved.theme === 'dark' ||
-        saved.theme === 'system'
-          ? saved.theme
-          : 'system',
-      locale:
-        saved.locale === 'ru' || saved.locale === 'en'
-          ? saved.locale
-          : detectLocale(),
-      base: migratedBase || defaults.base,
-      amount: typeof saved.amount === 'string' ? saved.amount : defaults.amount,
-      targets:
-        migratedTargets.length ||
-        (Array.isArray(saved.targets) && !saved.targets.length)
-          ? [...new Set(migratedTargets)]
-          : defaults.targets,
-    };
+    return (
+      (JSON.parse(
+        localStorage.getItem('fx-multi-state') || '{}',
+      ) as Partial<SettingsState> | null) ?? {}
+    );
   } catch {
-    return { ...defaults, locale: detectLocale() };
+    return {};
   }
+}
+
+export function readSettings(saved = savedSettings()): SettingsState {
+  pendingLegacyStorage = undefined;
+  const savedBase = typeof saved.base === 'string' ? saved.base : undefined;
+  const savedTargets = Array.isArray(saved.targets)
+    ? saved.targets.filter(
+        (value): value is string => typeof value === 'string',
+      )
+    : [];
+  const migratedBase = savedBase ? migrateAsset(savedBase) : null;
+  const migratedTargets = savedTargets
+    .map((value) => migrateAsset(value))
+    .filter((value): value is string => Boolean(value));
+  if (
+    (savedBase && !migratedBase) ||
+    savedTargets.some((value) => !migrateAsset(value))
+  ) {
+    pendingLegacyStorage = {
+      from: savedBase && !migratedBase ? savedBase : undefined,
+      targets: savedTargets.length ? savedTargets : undefined,
+    };
+  }
+  return {
+    // Validate persisted values independently so one bad field cannot reset all settings.
+    theme:
+      saved.theme === 'light' ||
+      saved.theme === 'dark' ||
+      saved.theme === 'system'
+        ? saved.theme
+        : 'system',
+    locale:
+      saved.locale === 'ru' || saved.locale === 'en'
+        ? saved.locale
+        : detectLocale(),
+    base: migratedBase || defaults.base,
+    amount: typeof saved.amount === 'string' ? saved.amount : defaults.amount,
+    targets:
+      migratedTargets.length ||
+      (Array.isArray(saved.targets) && !saved.targets.length)
+        ? [...new Set(migratedTargets)]
+        : defaults.targets,
+  };
+}
+
+function initialSettings() {
+  const saved = savedSettings();
+  const params = new URLSearchParams(location.search);
+  const navigation = performance.getEntriesByType?.('navigation')[0] as
+    PerformanceNavigationTiming | undefined;
+  // An automatic update reloads the old tab URL, which can lag behind storage.
+  if (navigation?.type === 'reload' && Array.isArray(saved.targets)) {
+    params.delete('to');
+    if (typeof saved.base === 'string') params.delete('from');
+  }
+  return settingsFromUrl(readSettings(saved), params);
 }
 
 interface SettingsActions {
@@ -97,7 +116,7 @@ function amountForLocale(state: SettingsState, locale: Locale) {
 }
 
 export const useSettings = create<SettingsState & SettingsActions>((set) => ({
-  ...settingsFromUrl(readSettings()),
+  ...initialSettings(),
   setAmount: (amount) => set({ amount }),
   setBase: (base) =>
     set((state) => ({
@@ -117,10 +136,12 @@ export const useSettings = create<SettingsState & SettingsActions>((set) => ({
   hydrateFromUrl: () => set((state) => settingsFromUrl(state)),
 }));
 
-export function settingsFromUrl(current: SettingsState): SettingsState {
+export function settingsFromUrl(
+  current: SettingsState,
+  params = new URLSearchParams(location.search),
+): SettingsState {
   // URL parameters override persisted settings to make converter states shareable.
   pendingLegacyUrl = undefined;
-  const params = new URLSearchParams(location.search);
   if (pendingLegacyStorage) {
     pendingLegacyStorage = {
       from: params.has('from') ? undefined : pendingLegacyStorage.from,
@@ -228,12 +249,17 @@ export function urlHasInvalidSettings() {
   );
 }
 
-useSettings.subscribe((state) => {
+useSettings.subscribe((state, previous) => {
+  // Editing an amount or theme on a shared link must not replace the saved list.
+  const saved =
+    state.targets === previous.targets && state.base === previous.base
+      ? savedSettings()
+      : {};
   // Persist only serializable user settings, not Zustand actions.
   const settings: SettingsState = {
     amount: state.amount,
-    base: state.base,
-    targets: state.targets,
+    base: saved.base ?? state.base,
+    targets: saved.targets ?? state.targets,
     locale: state.locale,
     theme: state.theme,
   };

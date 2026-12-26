@@ -1,35 +1,11 @@
+import { endpoint, rows } from '../tests/frankfurter';
 import { expect, test } from '@playwright/test';
 
 test('converter visual baseline', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-01-01T00:00:00Z'));
-  await page.route('https://open.er-api.com/**', (route) =>
+  await page.route(endpoint + '**', (route) =>
     route.fulfill({
-      json: {
-        result: 'success',
-        base_code: 'USD',
-        time_last_update_utc: 'Thu, 01 Jan 2026 00:00:00 +0000',
-        rates: { USD: 1, EUR: 0.9, RUB: 90 },
-      },
-    }),
-  );
-  await page.route('https://api.coingecko.com/**', (route) =>
-    route.fulfill({
-      json: [
-        {
-          id: 'bitcoin',
-          symbol: 'btc',
-          name: 'Bitcoin',
-          image: '',
-          current_price: 100000,
-        },
-        {
-          id: 'ethereum',
-          symbol: 'eth',
-          name: 'Ethereum',
-          image: '',
-          current_price: 4000,
-        },
-      ],
+      json: rows({ EUR: 0.9, RUB: 90, BTC: 0.00001, ETH: 0.00025 }),
     }),
   );
   await page.route('https://flagcdn.com/**', (route) => route.abort());

@@ -42,14 +42,8 @@ export function AppContent() {
   const [urlCorrected, setUrlCorrected] = useState(urlHasInvalidSettings);
   const query = useQuery({
     queryKey: ['rates'],
-    queryFn: ({ signal }) =>
-      fetchRates(signal, [
-        ...new Set(
-          [base, ...targets]
-            .filter((id) => id.startsWith('crypto:'))
-            .map((id) => id.slice(7)),
-        ),
-      ]),
+    queryFn: ({ signal }) => fetchRates(signal),
+    refetchInterval: CACHE_TTL_MS,
     initialData: () => loadRatesCache(),
     initialDataUpdatedAt: () => loadRatesCache()?.fetchedAt,
     staleTime: CACHE_TTL_MS,
@@ -64,33 +58,13 @@ export function AppContent() {
 
   useEffect(() => {
     if (!payload) return;
-    const markCorrected = () =>
-      window.setTimeout(() => setUrlCorrected(true), 0);
+    // A successful rates response can still omit selected currencies.
     const pending = resolvePendingLegacyUrl(payload);
-    if (pending) {
-      if (pending.base) setBase(pending.base);
-      if (pending.targets?.length) setTargets(pending.targets);
-      markCorrected();
-      return;
-    }
-    const sourceReady = (id: string) =>
-      id.startsWith('crypto:')
-        ? payload.cryptoStatus === 'success'
-        : payload.fiatStatus === 'success';
-    const valid = (id: string) =>
-      !sourceReady(id) ||
-      payload.rates[id] != null ||
-      payload.cryptoMeta[id] != null;
-    const normalizedTargets = targets.filter(valid);
-    if (normalizedTargets.length !== targets.length) {
-      setTargets(normalizedTargets);
-      markCorrected();
-    }
-    if (!valid(base)) {
-      setBase(payload.base);
-      markCorrected();
-    }
-  }, [base, payload, setBase, setTargets, targets]);
+    if (!pending) return;
+    if (pending.base) setBase(pending.base);
+    if (pending.targets?.length) setTargets(pending.targets);
+    window.setTimeout(() => setUrlCorrected(true), 0);
+  }, [payload, setBase, setTargets]);
 
   useEffect(() => {
     // Mirror the current conversion in the URL without adding history entries.
@@ -133,24 +107,42 @@ export function AppContent() {
   const empty = targets.every((code) => code === base);
   const lastCheck =
     payload && formatDate(locale, new Date(payload.fetchedAt).toISOString());
-  const freshness =
-    payload && lastCheck
-      ? [
-          (payload.fiatUpdatedAt || payload.fiatStatus === 'success') &&
-            t('fiatUpdated', {
-              date: formatDate(locale, payload.fiatUpdatedAt || payload.date),
-            }),
-          (payload.cryptoUpdatedAt || payload.cryptoStatus === 'success') &&
-            t('cryptoUpdated', {
-              date: payload.cryptoUpdatedAt
-                ? formatDate(locale, payload.cryptoUpdatedAt)
-                : lastCheck,
-            }),
-          t('checkedAt', { date: lastCheck }),
-        ]
-          .filter(Boolean)
-          .join(' · ')
-      : '';
+  // When a selection spans publication days, show the full range in UTC.
+  const publication = (prefix: string) => {
+    const days = [
+      ...new Set(
+        [base, ...targets]
+          .filter((id) => id.startsWith(prefix))
+          .map((id) => payload?.dates?.[id])
+          .filter((day): day is string => Boolean(day)),
+      ),
+    ].sort();
+    if (!days.length || !payload) return;
+    if (
+      days.length === 1 &&
+      days[0] === new Date(payload.fetchedAt).toISOString().slice(0, 10)
+    ) {
+      return lastCheck;
+    }
+    const fmt = new Intl.DateTimeFormat(locale, {
+      dateStyle: 'medium',
+      timeZone: 'UTC',
+    });
+    return days.length === 1
+      ? fmt.format(new Date(days[0]))
+      : fmt.formatRange(new Date(days[0]), new Date(days[days.length - 1]));
+  };
+  const fiatDay = publication('fiat:');
+  const cryptoDay = publication('crypto:');
+  const freshness = lastCheck
+    ? [
+        fiatDay && t('fiatUpdated', { date: fiatDay }),
+        cryptoDay && t('cryptoUpdated', { date: cryptoDay }),
+        t('checkedAt', { date: lastCheck }),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
 
   return (
     <>

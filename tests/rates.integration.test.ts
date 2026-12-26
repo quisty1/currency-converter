@@ -1,32 +1,13 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { fetchRates } from '../src/api/rates';
+import { fetchRates, loadRatesCache } from '../src/api/rates';
+import { convert, migrateAsset } from '../src/domain/currency';
+import { endpoint, fiat, crypto, rows } from './frankfurter';
 
-const fiat = {
-  result: 'success',
-  base_code: 'USD',
-  time_last_update_utc: 'Thu, 01 Jan 2026 00:00:00 +0000',
-  rates: { USD: 1, EUR: 0.9, RUB: 90 },
-};
-const crypto = [
-  {
-    id: 'bitcoin',
-    symbol: 'btc',
-    name: 'Bitcoin',
-    image: 'https://example.com/btc.png',
-    current_price: 100000,
-  },
-];
 const server = setupServer(
-  http.get('https://open.er-api.com/v6/latest/USD', () =>
-    HttpResponse.json(fiat),
-  ),
-  http.get('https://api.coingecko.com/api/v3/coins/markets', () =>
-    HttpResponse.json(crypto),
-  ),
+  http.get(endpoint, () => HttpResponse.json([...fiat, ...crypto])),
 );
-
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => {
   server.resetHandlers();
@@ -34,102 +15,54 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-describe('rates API', () => {
-  it('validates and merges fiat and crypto', async () => {
-    const result = await fetchRates();
-    expect(result.base).toBe('fiat:USD');
-    expect(result.rates['fiat:EUR']).toBe(0.9);
-    expect(result.rates['crypto:bitcoin']).toBeCloseTo(0.00001);
-    expect(result.cryptoMeta['crypto:bitcoin'].name).toBe('Bitcoin');
-    expect(result.failedSources).toEqual([]);
-  });
-  it('keeps useful partial data when one provider fails', async () => {
-    server.use(
-      http.get(
-        'https://api.coingecko.com/api/v3/coins/markets',
-        () => new HttpResponse(null, { status: 503 }),
-      ),
-    );
-    const result = await fetchRates();
-    expect(result.rates['fiat:RUB']).toBe(90);
-    expect(result.cryptoStatus).toBe('error');
-    expect(result.failedSources).toEqual(['crypto']);
-  });
-  it('reports a fiat-only failure while retaining crypto', async () => {
-    server.use(
-      http.get(
-        'https://open.er-api.com/v6/latest/USD',
-        () => new HttpResponse(null, { status: 503 }),
-      ),
-    );
-    const result = await fetchRates();
-    expect(result.fiatStatus).toBe('error');
-    expect(result.cryptoStatus).toBe('success');
-    expect(result.rates['crypto:bitcoin']).toBeCloseTo(0.00001);
-    expect(result.failedSources).toEqual(['fiat']);
-  });
-  it('keeps cached provider data during a partial refresh', async () => {
-    await fetchRates();
-    server.use(
-      http.get(
-        'https://api.coingecko.com/api/v3/coins/markets',
-        () => new HttpResponse(null, { status: 503 }),
-      ),
-    );
-    const result = await fetchRates();
-    expect(result.cryptoStatus).toBe('error');
-    expect(result.rates['crypto:bitcoin']).toBeCloseTo(0.00001);
-  });
-  it('keeps colliding crypto symbols as separate CoinGecko IDs', async () => {
-    server.use(
-      http.get('https://api.coingecko.com/api/v3/coins/markets', () =>
-        HttpResponse.json([
-          crypto[0],
-          { ...crypto[0], id: 'bitcoin-2', name: 'Bitcoin 2' },
-        ]),
-      ),
-    );
-    const result = await fetchRates();
-    expect(Object.keys(result.cryptoMeta)).toEqual([
-      'crypto:bitcoin',
-      'crypto:bitcoin-2',
-    ]);
-  });
-  it('loads a saved crypto ID outside the top list', async () => {
-    server.use(
-      http.get(
-        'https://api.coingecko.com/api/v3/coins/markets',
-        ({ request }) => {
-          const requested = new URL(request.url).searchParams.get('ids');
-          return HttpResponse.json(
-            requested
-              ? [
-                  {
-                    ...crypto[0],
-                    id: 'rare-coin',
-                    symbol: 'rare',
-                    name: 'Rare Coin',
-                  },
-                ]
-              : crypto,
-          );
-        },
-      ),
-    );
-    const result = await fetchRates(undefined, ['rare-coin']);
-    expect(result.cryptoMeta['crypto:rare-coin'].symbol).toBe('RARE');
-  });
-  it('fails when both providers fail', async () => {
-    server.use(
-      http.get(
-        'https://open.er-api.com/v6/latest/USD',
-        () => new HttpResponse(null, { status: 503 }),
-      ),
-      http.get(
-        'https://api.coingecko.com/api/v3/coins/markets',
-        () => new HttpResponse(null, { status: 503 }),
-      ),
-    );
-    await expect(fetchRates()).rejects.toThrow('Could not load currency rates');
-  });
+it('uses one USD snapshot and keeps crypto units and legacy IDs', async () => {
+  const requests: string[] = [];
+  server.use(
+    http.get(endpoint, ({ request }) => {
+      requests.push(request.url);
+      return HttpResponse.json([
+        ...fiat,
+        ...rows({ GEL: 2.5 }),
+        ...rows({ BTC: 0.00001, USDT: 1.0001, AVAX: 0.1 }, '2025-12-31'),
+      ]);
+    }),
+  );
+  const data = await fetchRates();
+  expect(requests).toEqual([endpoint + '?base=USD']);
+  expect(convert(1, 'GEL', 'RUB', data)).toBe(36);
+  expect(convert(1, 'crypto:bitcoin', 'USD', data)).toBeCloseTo(100000);
+  expect(data.rates['crypto:tether']).toBe(1.0001);
+  expect(migrateAsset('AVAX', data)).toBe('crypto:avalanche-2');
+  expect(data.dates?.['crypto:bitcoin']).toBe('2025-12-31');
+  expect(data.dates?.['fiat:GEL']).toBe('2026-01-01');
+  expect(loadRatesCache()).toEqual(data);
+});
+it('does not mix previous sources or missing quotes into new data', async () => {
+  localStorage.setItem(
+    'fx-multi-rates',
+    JSON.stringify({ rates: { 'fiat:RUB': 10 } }),
+  );
+  expect(loadRatesCache()).toBeUndefined();
+  await fetchRates();
+  server.use(http.get(endpoint, () => HttpResponse.json(fiat)));
+  expect((await fetchRates()).failedSources).toEqual(['crypto']);
+  expect(loadRatesCache()?.rates['crypto:bitcoin']).toBeUndefined();
+  server.use(http.get(endpoint, () => HttpResponse.json(crypto)));
+  expect((await fetchRates()).failedSources).toEqual(['fiat']);
+});
+it('keeps a valid snapshot after an invalid response or network error', async () => {
+  const initial = await fetchRates();
+  for (const invalid of [
+    [],
+    rows({ USD: 1 }),
+    rows({ GEL: 0 }),
+    rows({ RUB: 90 }, 'bad'),
+    [{ ...fiat[1], base: 'EUR' }],
+  ]) {
+    server.use(http.get(endpoint, () => HttpResponse.json(invalid)));
+    await expect(fetchRates()).rejects.toThrow();
+  }
+  server.use(http.get(endpoint, () => new HttpResponse(null, { status: 503 })));
+  await expect(fetchRates()).rejects.toThrow('503');
+  expect(loadRatesCache()).toEqual(initial);
 });

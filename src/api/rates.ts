@@ -2,168 +2,120 @@ import { z } from 'zod';
 import type { CryptoMeta, RatesPayload } from '../domain/types';
 import { cryptoId, fiatId } from '../domain/currency';
 
-const fiatSchema = z.object({
-  result: z.literal('success'),
-  base_code: z.string(),
-  time_last_update_utc: z.string(),
-  rates: z.record(z.string(), z.number().positive()),
-});
+const RATES_KEY = 'fx-multi-rates-frankfurter-v2';
+const rowsSchema = z
+  .array(
+    z.object({
+      base: z.literal('USD'),
+      quote: z.string().regex(/^[A-Z0-9]{2,10}$/),
+      date: z.iso.date(),
+      rate: z.number().positive(),
+    }),
+  )
+  .min(1);
 
-const coinSchema = z.object({
-  id: z.string(),
-  symbol: z.string(),
-  name: z.string(),
-  image: z.string(),
-  current_price: z.number().positive(),
-});
+// Frankfurter /v2/currencies crypto symbols mapped to existing bookmark IDs.
+const coins: Record<string, [string, string]> = {
+  AAVE: ['aave', 'Aave'],
+  ADA: ['cardano', 'Cardano'],
+  ALGO: ['algorand', 'Algorand'],
+  APT: ['aptos', 'Aptos'],
+  ARB: ['arbitrum', 'Arbitrum'],
+  ATOM: ['cosmos', 'Cosmos'],
+  AVAX: ['avalanche-2', 'Avalanche'],
+  AXS: ['axie-infinity', 'Axie Infinity'],
+  BCH: ['bitcoin-cash', 'Bitcoin Cash'],
+  BTC: ['bitcoin', 'Bitcoin'],
+  CHZ: ['chiliz', 'Chiliz'],
+  CRV: ['curve-dao-token', 'Curve DAO'],
+  DOT: ['polkadot', 'Polkadot'],
+  ENA: ['ethena', 'Ethena'],
+  ETC: ['ethereum-classic', 'Ethereum Classic'],
+  ETH: ['ethereum', 'Ethereum'],
+  FIL: ['filecoin', 'Filecoin'],
+  HBAR: ['hedera-hashgraph', 'Hedera'],
+  ICP: ['internet-computer', 'Internet Computer'],
+  LINK: ['chainlink', 'Chainlink'],
+  LTC: ['litecoin', 'Litecoin'],
+  MANA: ['decentraland', 'Decentraland'],
+  NEAR: ['near', 'NEAR Protocol'],
+  ONDO: ['ondo-finance', 'Ondo'],
+  POL: ['polygon-ecosystem-token', 'Polygon'],
+  SNX: ['havven', 'Synthetix'],
+  SOL: ['solana', 'Solana'],
+  SUI: ['sui', 'Sui'],
+  UNI: ['uniswap', 'Uniswap'],
+  USDC: ['usd-coin', 'USD Coin'],
+  USDT: ['tether', 'Tether'],
+  XLM: ['stellar', 'Stellar'],
+  XRP: ['ripple', 'XRP'],
+  XTZ: ['tezos', 'Tezos'],
+  ZEC: ['zcash', 'Zcash'],
+};
 
-const cryptoSchema = z.array(coinSchema).min(1);
-
-async function getJson(url: string, signal?: AbortSignal) {
-  const response = await fetch(url, { signal });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json() as Promise<unknown>;
-}
-
-export async function fetchRates(
-  signal?: AbortSignal,
-  savedCryptoIds: string[] = [],
-): Promise<RatesPayload> {
-  // Providers are independent, so retain useful partial data if either one fails.
-  const [fiatResult, cryptoResult] = await Promise.allSettled([
-    getJson('https://open.er-api.com/v6/latest/USD', signal).then((value) =>
-      fiatSchema.parse(value),
-    ),
-    getJson(
-      'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=200&page=1',
-      signal,
-    ).then((value) => cryptoSchema.parse(value)),
-  ]);
-
-  if (fiatResult.status === 'rejected' && cryptoResult.status === 'rejected') {
-    throw new AggregateError(
-      [fiatResult.reason, cryptoResult.reason],
-      'Could not load currency rates',
-    );
-  }
-
-  const cached = loadRatesCache();
-  const rates: Record<string, number> = { ...(cached?.rates || {}) };
-  const cryptoMeta: Record<string, CryptoMeta> = {
-    ...(cached?.cryptoMeta || {}),
-  };
-  let date = new Date().toUTCString();
-
-  if (fiatResult.status === 'fulfilled') {
-    for (const [code, rate] of Object.entries(fiatResult.value.rates)) {
-      rates[fiatId(code)] = rate;
+function parseRates(
+  rows: z.infer<typeof rowsSchema>,
+  fetchedAt: number,
+): RatesPayload {
+  const base = fiatId('USD');
+  const rates: Record<string, number> = { [base]: 1 };
+  const dates: Record<string, string> = {};
+  const cryptoMeta: Record<string, CryptoMeta> = {};
+  for (const { quote, rate, date } of rows) {
+    if (quote === 'USD') continue;
+    const coin = coins[quote];
+    if (!coin && !/^[A-Z]{3}$/.test(quote)) continue;
+    const id = coin ? cryptoId(coin[0]) : fiatId(quote);
+    if (dates[id] && dates[id] >= date) continue;
+    if (coin) {
+      cryptoMeta[id] = { id: coin[0], name: coin[1], symbol: quote, image: '' };
     }
-    rates[fiatId('USD')] = 1;
-    date = fiatResult.value.time_last_update_utc;
+    // All rows, including crypto, already represent units per dollar.
+    rates[id] = rate;
+    dates[id] = date;
   }
-
-  if (cryptoResult.status === 'fulfilled') {
-    let coins = cryptoResult.value;
-    const missing = savedCryptoIds.filter(
-      (id) => !coins.some((coin) => coin.id === id),
-    );
-    if (missing.length) {
-      try {
-        const extra = await getJson(
-          `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${encodeURIComponent(missing.join(','))}`,
-          signal,
-        );
-        coins = [...coins, ...cryptoSchema.parse(extra)];
-      } catch {
-        /* top-list data remains usable */
-      }
-    }
-    for (const coin of coins) {
-      const code = cryptoId(coin.id);
-      // Store crypto as units per USD to match the fiat provider's rate direction.
-      rates[code] = 1 / coin.current_price;
-      cryptoMeta[code] = {
-        id: coin.id,
-        symbol: coin.symbol.toUpperCase(),
-        name: coin.name,
-        image: coin.image,
-      };
-    }
-  }
-
-  const payload: RatesPayload = {
-    base: fiatId('USD'),
-    date,
-    fetchedAt: Date.now(),
-    fiatUpdatedAt:
-      fiatResult.status === 'fulfilled'
-        ? fiatResult.value.time_last_update_utc
-        : cached?.fiatUpdatedAt || cached?.date,
-    cryptoUpdatedAt:
-      cryptoResult.status === 'fulfilled'
-        ? new Date().toISOString()
-        : cached?.cryptoUpdatedAt ||
-          (cached && new Date(cached.fetchedAt).toISOString()),
-    fiatStatus: fiatResult.status === 'fulfilled' ? 'success' : 'error',
-    cryptoStatus: cryptoResult.status === 'fulfilled' ? 'success' : 'error',
-    failedSources: [
-      fiatResult.status === 'rejected' ? 'fiat' : null,
-      cryptoResult.status === 'rejected' ? 'crypto' : null,
-    ].filter((x): x is 'fiat' | 'crypto' => x !== null),
+  const fiat = Object.keys(dates).some((id) => id.startsWith('fiat:'));
+  const crypto = Object.keys(cryptoMeta).length > 0;
+  if (!fiat && !crypto) throw new Error('No usable Frankfurter rates');
+  return {
+    base,
     rates,
+    dates,
     cryptoMeta,
+    fetchedAt,
+    date: Object.values(dates).sort()[0],
+    fiatStatus: fiat ? 'success' : 'error',
+    cryptoStatus: crypto ? 'success' : 'error',
+    failedSources: !fiat ? ['fiat'] : !crypto ? ['crypto'] : [],
   };
-  saveRatesCache(payload);
-  return payload;
 }
 
-const RATES_KEY = 'fx-multi-rates';
+export async function fetchRates(signal?: AbortSignal): Promise<RatesPayload> {
+  const response = await fetch(
+    'https://api.frankfurter.dev/v2/rates?base=USD',
+    { signal },
+  );
+  if (!response.ok) throw new Error('HTTP ' + response.status);
+  const rows = rowsSchema.parse(await response.json());
+  const fetchedAt = Date.now();
+  const result = parseRates(rows, fetchedAt);
+  try {
+    localStorage.setItem(RATES_KEY, JSON.stringify({ rows, fetchedAt }));
+  } catch {
+    // Storage may be disabled.
+  }
+  return result;
+}
 
 export function loadRatesCache(): RatesPayload | undefined {
   try {
-    const own = localStorage.getItem(RATES_KEY);
-    if (own) return migrateCachedPayload(JSON.parse(own) as RatesPayload);
-    const legacy = JSON.parse(
-      localStorage.getItem('fx-multi-state') || '{}',
-    ) as { ratesCache?: RatesPayload };
-    if (legacy.ratesCache) {
-      // Migrate cache data written by versions that embedded it in app settings.
-      localStorage.setItem(RATES_KEY, JSON.stringify(legacy.ratesCache));
-      return migrateCachedPayload(legacy.ratesCache);
-    }
+    const value = localStorage.getItem(RATES_KEY);
+    if (!value) return;
+    const { rows, fetchedAt } = z
+      .object({ rows: rowsSchema, fetchedAt: z.number().positive() })
+      .parse(JSON.parse(value));
+    return parseRates(rows, fetchedAt);
   } catch {
     return undefined;
-  }
-}
-
-function migrateCachedPayload(payload: RatesPayload): RatesPayload {
-  if (payload.base.includes(':')) return payload;
-  const rates: Record<string, number> = {};
-  const cryptoMeta: Record<string, CryptoMeta> = {};
-  for (const [code, rate] of Object.entries(payload.rates || {})) {
-    const meta = payload.cryptoMeta?.[code];
-    const id = meta ? cryptoId(meta.id) : fiatId(code);
-    rates[id] = rate;
-    if (meta) cryptoMeta[id] = { ...meta, symbol: meta.symbol || code };
-  }
-  return {
-    ...payload,
-    base: fiatId(payload.base),
-    rates,
-    cryptoMeta,
-    fiatUpdatedAt: payload.fiatUpdatedAt || payload.date,
-    cryptoUpdatedAt:
-      payload.cryptoUpdatedAt || new Date(payload.fetchedAt).toISOString(),
-    fiatStatus: payload.fiatStatus || 'success',
-    cryptoStatus: payload.cryptoStatus || 'success',
-    failedSources: payload.failedSources || [],
-  };
-}
-
-export function saveRatesCache(payload: RatesPayload) {
-  try {
-    localStorage.setItem(RATES_KEY, JSON.stringify(payload));
-  } catch {
-    // Storage can be unavailable in private browsing.
   }
 }

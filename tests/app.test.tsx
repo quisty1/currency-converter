@@ -15,28 +15,9 @@ import {
 import App from '../src/App';
 import { useSettings } from '../src/store/settings';
 
-const fiat = {
-  result: 'success',
-  base_code: 'USD',
-  time_last_update_utc: 'Thu, 01 Jan 2026 00:00:00 +0000',
-  rates: { USD: 1, EUR: 0.9, RUB: 90 },
-};
-const crypto = [
-  {
-    id: 'bitcoin',
-    symbol: 'btc',
-    name: 'Bitcoin',
-    image: '',
-    current_price: 100000,
-  },
-];
+import { endpoint, fiat, crypto } from './frankfurter';
 const server = setupServer(
-  http.get('https://open.er-api.com/v6/latest/USD', () =>
-    HttpResponse.json(fiat),
-  ),
-  http.get('https://api.coingecko.com/api/v3/coins/markets', () =>
-    HttpResponse.json(crypto),
-  ),
+  http.get(endpoint, () => HttpResponse.json([...fiat, ...crypto])),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
@@ -79,12 +60,7 @@ describe('App rate states and controls', () => {
   });
 
   it('warns on crypto-only failure and preserves fiat results', async () => {
-    server.use(
-      http.get(
-        'https://api.coingecko.com/api/v3/coins/markets',
-        () => new HttpResponse(null, { status: 503 }),
-      ),
-    );
+    server.use(http.get(endpoint, () => HttpResponse.json(fiat)));
     renderApp();
     expect(await screen.findByText('Crypto rates unavailable')).toBeVisible();
     expect(screen.getByText('9,000 RUB')).toBeVisible();
@@ -94,11 +70,11 @@ describe('App rate states and controls', () => {
   it('refreshes and clears a transient provider warning', async () => {
     let calls = 0;
     server.use(
-      http.get('https://api.coingecko.com/api/v3/coins/markets', () => {
+      http.get(endpoint, () => {
         calls += 1;
         return calls === 1
-          ? new HttpResponse(null, { status: 503 })
-          : HttpResponse.json(crypto);
+          ? HttpResponse.json(fiat)
+          : HttpResponse.json([...fiat, ...crypto]);
       }),
     );
     const user = userEvent.setup();
@@ -127,43 +103,16 @@ describe('App rate states and controls', () => {
     expect(await screen.findByText('1.1111 USD')).toBeVisible();
   });
 
-  it('keeps stale cached results visible when both providers are offline', async () => {
+  it('keeps stale cached results visible when Frankfurter is offline', async () => {
     localStorage.setItem(
-      'fx-multi-rates',
+      'fx-multi-rates-frankfurter-v2',
       JSON.stringify({
-        base: 'fiat:USD',
-        date: '2026-01-01',
-        fetchedAt: Date.now() - 24 * 60 * 60 * 1000,
-        fiatUpdatedAt: '2026-01-01',
-        cryptoUpdatedAt: '2026-01-01',
-        fiatStatus: 'success',
-        cryptoStatus: 'success',
-        failedSources: [],
-        rates: {
-          'fiat:USD': 1,
-          'fiat:RUB': 90,
-          'fiat:EUR': 0.9,
-          'crypto:bitcoin': 0.00001,
-        },
-        cryptoMeta: {
-          'crypto:bitcoin': {
-            id: 'bitcoin',
-            symbol: 'BTC',
-            name: 'Bitcoin',
-            image: '',
-          },
-        },
+        fetchedAt: Date.now() - 86400000,
+        rows: [...fiat, ...crypto],
       }),
     );
     server.use(
-      http.get(
-        'https://open.er-api.com/v6/latest/USD',
-        () => new HttpResponse(null, { status: 503 }),
-      ),
-      http.get(
-        'https://api.coingecko.com/api/v3/coins/markets',
-        () => new HttpResponse(null, { status: 503 }),
-      ),
+      http.get(endpoint, () => new HttpResponse(null, { status: 503 })),
     );
     renderApp();
     expect(await screen.findByText('9,000 RUB')).toBeVisible();
@@ -180,14 +129,7 @@ describe('App rate states and controls', () => {
 
   it('shows a total failure when no cache exists', async () => {
     server.use(
-      http.get(
-        'https://open.er-api.com/v6/latest/USD',
-        () => new HttpResponse(null, { status: 503 }),
-      ),
-      http.get(
-        'https://api.coingecko.com/api/v3/coins/markets',
-        () => new HttpResponse(null, { status: 503 }),
-      ),
+      http.get(endpoint, () => new HttpResponse(null, { status: 503 })),
     );
     renderApp();
     expect(

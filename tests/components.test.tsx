@@ -104,7 +104,7 @@ describe('converter UI', () => {
     const partial: RatesPayload = {
       ...payload,
       cryptoStatus: 'error',
-      cryptoUpdatedAt: '2026-01-02T08:00:00Z',
+      dates: { 'crypto:bitcoin': '2026-01-02' },
     };
     render(<ResultsList payload={partial} loading={false} />, {
       wrapper: Wrapper,

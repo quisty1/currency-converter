@@ -24,6 +24,24 @@ describe('URL settings normalization', () => {
     });
   });
 
+  it('uses GEL and the ordered default list only without a saved selection', () => {
+    expect(readSettings()).toMatchObject({
+      base: 'fiat:GEL',
+      targets: [
+        'fiat:USD',
+        'fiat:RUB',
+        'fiat:PLN',
+        'fiat:INR',
+        'fiat:TRY',
+        'fiat:PHP',
+        'fiat:EUR',
+      ],
+    });
+    const saved = { base: 'fiat:EUR', targets: ['fiat:JPY', 'fiat:USD'] };
+    localStorage.setItem('fx-multi-state', JSON.stringify(saved));
+    expect(readSettings()).toMatchObject(saved);
+  });
+
   it('drops unknown and duplicate targets and falls back for an invalid base', () => {
     history.replaceState(
       null,
@@ -32,7 +50,7 @@ describe('URL settings normalization', () => {
     );
     const result = settingsFromUrl(current);
     expect(result.amount).toBe('100');
-    expect(result.base).toBe('fiat:USD');
+    expect(result.base).toBe('fiat:GEL');
     expect(result.targets).toEqual(['fiat:USD']);
     expect(result.locale).toBe('en');
     expect(urlHasInvalidSettings()).toBe(true);
@@ -42,7 +60,7 @@ describe('URL settings normalization', () => {
     history.replaceState(null, '', '/?amount=&from=&to=');
     const result = settingsFromUrl(current);
     expect(result.amount).toBe('100');
-    expect(result.base).toBe('fiat:USD');
+    expect(result.base).toBe('fiat:GEL');
     expect(result.targets).toEqual([]);
     expect(urlHasInvalidSettings()).toBe(true);
   });

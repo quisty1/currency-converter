@@ -1,34 +1,17 @@
+import { endpoint, rows } from '../tests/frankfurter';
 import { expect, test } from '@playwright/test';
 
-const fiat = {
-  result: 'success',
-  base_code: 'USD',
-  time_last_update_utc: 'Thu, 01 Jan 2026 00:00:00 +0000',
-  rates: { USD: 1, EUR: 0.9, RUB: 90, VND: 25932.753 },
-};
-const crypto = [
-  {
-    id: 'bitcoin',
-    symbol: 'btc',
-    name: 'Bitcoin',
-    image: '',
-    current_price: 100000,
-  },
-  {
-    id: 'ethereum',
-    symbol: 'eth',
-    name: 'Ethereum',
-    image: '',
-    current_price: 4000,
-  },
-];
-
 test.beforeEach(async ({ page }) => {
-  await page.route('https://open.er-api.com/**', (route) =>
-    route.fulfill({ json: fiat }),
-  );
-  await page.route('https://api.coingecko.com/**', (route) =>
-    route.fulfill({ json: crypto }),
+  await page.route(endpoint + '**', (route) =>
+    route.fulfill({
+      json: rows({
+        EUR: 0.9,
+        RUB: 90,
+        VND: 25932.753,
+        BTC: 0.00001,
+        ETH: 0.00025,
+      }),
+    }),
   );
   await page.goto('/?amount=100&from=USD&to=RUB,EUR,BTC&locale=ru');
 });
@@ -201,4 +184,46 @@ test('removes results on the main screen, undoes the last removal and persists i
   await expect(
     page.getByRole('button', { name: 'Выбрать валюты' }),
   ).toBeVisible();
+});
+
+test('reload restores the latest saved selection even with an old URL and no rates cache', async ({
+  page,
+}) => {
+  await expect(page.getByText('9 000 RUB')).toBeVisible();
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'fx-multi-state',
+      JSON.stringify({
+        base: 'fiat:EUR',
+        targets: ['fiat:VND', 'crypto:ethereum', 'fiat:RUB'],
+        locale: 'ru',
+      }),
+    );
+    localStorage.removeItem('fx-multi-rates-frankfurter-v2');
+  });
+  await page.reload();
+  await expect(page).toHaveURL(/from=EUR&to=VND%2Ccrypto%3Aethereum%2CRUB/);
+  await page.goto('/?from=USD&to=RUB&locale=ru');
+  await expect(page.getByText('9 000 RUB')).toBeVisible();
+  await page.getByLabel('Сумма').fill('200');
+  await page.goto('/');
+  await expect(page).toHaveURL(/from=EUR&to=VND%2Ccrypto%3Aethereum%2CRUB/);
+});
+
+test('incomplete rates do not remove saved currencies', async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'fx-multi-state',
+      JSON.stringify({
+        base: 'fiat:USD',
+        targets: ['fiat:JPY', 'crypto:solana', 'fiat:RUB'],
+        locale: 'ru',
+      }),
+    );
+  });
+  await page.goto('/');
+  await expect(page.getByText('9 000 RUB')).toBeVisible();
+  await expect(page.getByRole('listitem')).toHaveCount(3);
+  await page.reload();
+  await expect(page).toHaveURL(/to=JPY%2Ccrypto%3Asolana%2CRUB/);
 });
