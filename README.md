@@ -6,8 +6,6 @@
 
 Modern currency converter that converts one amount into several fiat and crypto currencies at once.
 
-![Conversion into multiple currencies](docs/preview.png)
-
 [Live demo](https://quisty1.github.io/currency-converter/)
 
 ### Stack
